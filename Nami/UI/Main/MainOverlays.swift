@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreMotion
+import UIKit
 
 // MARK: - Rule-of-thirds grid
 
@@ -23,31 +24,55 @@ struct GridOverlay: View {
 
 // MARK: - Horizon level
 
-/// Centered spirit-level: a line that counter-rotates with device roll,
-/// flanked by fixed ticks. Green when within 2.5 degrees of level.
+/// Camera horizon projected from gravity into the current interface coordinate
+/// system. Roll rotates the line; pitching the screen down/up moves it down/up.
 struct HorizonLevelView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var motion = HorizonLevelModel()
 
-    private var isLevel: Bool { abs(motion.roll) < 2.5 * .pi / 180 }
+    private var isLevel: Bool {
+        abs(motion.angle) < 2.5 * .pi / 180
+            && abs(motion.pitch) < 2.5 * .pi / 180
+    }
 
     var body: some View {
-        ZStack {
+        GeometryReader { proxy in
+            let verticalOffset = max(
+                -proxy.size.height * 0.60,
+                min(proxy.size.height * 0.60,
+                    CGFloat(0.5 * tan(motion.pitch)) * proxy.size.height))
+
             HStack {
                 tick
                 Spacer()
                 tick
             }
             .frame(width: 168)
+            .position(
+                x: proxy.size.width / 2,
+                y: proxy.size.height / 2)
 
             Rectangle()
                 .fill(isLevel ? Color.green : Color.white)
                 .frame(width: 120, height: 2)
-                .rotationEffect(.radians(-motion.roll))
-                .animation(.linear(duration: 0.1), value: motion.roll)
+                .rotationEffect(.radians(motion.angle))
+                .position(
+                    x: proxy.size.width / 2,
+                    y: proxy.size.height / 2 + verticalOffset)
+                .animation(.linear(duration: 0.08), value: motion.angle)
+                .animation(.linear(duration: 0.08), value: motion.pitch)
         }
+        .clipped()
         .allowsHitTesting(false)
         .onAppear { motion.start() }
         .onDisappear { motion.stop() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                motion.start()
+            } else {
+                motion.stop()
+            }
+        }
     }
 
     private var tick: some View {
@@ -57,22 +82,97 @@ struct HorizonLevelView: View {
     }
 }
 
+@MainActor
 final class HorizonLevelModel: ObservableObject {
-    @Published private(set) var roll: Double = 0
+    @Published private(set) var angle: Double = 0
+    @Published private(set) var pitch: Double = 0
+
     private let manager = CMMotionManager()
+    private var hasReading = false
+
+    private struct Reading {
+        let angle: Double
+        let pitch: Double
+    }
 
     func start() {
-        // Simulator has no motion hardware — leave the line static and level.
+        // Simulator has no motion hardware — leave the line static and centered.
         guard manager.isDeviceMotionAvailable, !manager.isDeviceMotionActive else { return }
         manager.deviceMotionUpdateInterval = 1.0 / 30.0
         manager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
-            guard let motion else { return }
-            self?.roll = motion.attitude.roll
+            guard let self, let motion else { return }
+            let reading = Self.reading(
+                gravity: motion.gravity,
+                interfaceOrientation: Self.interfaceOrientation)
+            self.apply(reading)
         }
     }
 
     func stop() {
         manager.stopDeviceMotionUpdates()
+        hasReading = false
+    }
+
+    /// Converts Core Motion's portrait-native device axes to the axes currently
+    /// shown by UIKit. Z remains the screen normal for every orientation.
+    private static func reading(
+        gravity: CMAcceleration,
+        interfaceOrientation: UIInterfaceOrientation
+    ) -> Reading {
+        let screenX: Double
+        let screenY: Double
+        switch interfaceOrientation {
+        case .portraitUpsideDown:
+            screenX = -gravity.x
+            screenY = -gravity.y
+        case .landscapeLeft:
+            screenX = gravity.y
+            screenY = -gravity.x
+        case .landscapeRight:
+            screenX = -gravity.y
+            screenY = gravity.x
+        case .portrait, .unknown:
+            screenX = gravity.x
+            screenY = gravity.y
+        @unknown default:
+            screenX = gravity.x
+            screenY = gravity.y
+        }
+
+        // A line is directionless, so normalize to +/- 90 degrees to avoid a
+        // 180-degree animation jump when the device crosses an axis boundary.
+        var angle = atan2(-screenX, -screenY)
+        if angle > .pi / 2 { angle -= .pi }
+        if angle < -.pi / 2 { angle += .pi }
+
+        let screenPlaneGravity = hypot(screenX, screenY)
+        let pitch = atan2(gravity.z, screenPlaneGravity)
+        return Reading(angle: angle, pitch: pitch)
+    }
+
+    private func apply(_ reading: Reading) {
+        guard hasReading else {
+            angle = reading.angle
+            pitch = reading.pitch
+            hasReading = true
+            return
+        }
+
+        // Low-pass both axes. Angle deltas are also normalized modulo pi
+        // because the two ends of a horizon line are interchangeable.
+        var angleDelta = reading.angle - angle
+        if angleDelta > .pi / 2 { angleDelta -= .pi }
+        if angleDelta < -.pi / 2 { angleDelta += .pi }
+        let smoothing = 0.22
+        angle += angleDelta * smoothing
+        pitch += (reading.pitch - pitch) * smoothing
+    }
+
+    private static var interfaceOrientation: UIInterfaceOrientation {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first(where: { $0.activationState == .foregroundActive })?
+            .interfaceOrientation ?? .portrait
     }
 }
 

@@ -1,18 +1,23 @@
 import SwiftUI
+import Network
+import UIKit
 
 // MARK: - Connections list
 
 struct ConnectionsSettingsView: View {
     @EnvironmentObject private var settingsStore: SettingsStore
+    @StateObject private var localNetworkAccess = LocalNetworkAccessRequester()
     /// Non-nil while the add/edit sheet is presented.
     @State private var editorConfig: ConnectionConfig?
 
     var body: some View {
-        Group {
+        List {
+            localNetworkAccessSection
+
             if settingsStore.connections.isEmpty {
                 emptyState
             } else {
-                connectionList
+                connectionSection
             }
         }
         .navigationTitle("Connections")
@@ -42,20 +47,43 @@ struct ConnectionsSettingsView: View {
         } message: {
             Text(settingsStore.connectionStorageError ?? "Unknown Keychain error")
         }
+        .onDisappear { localNetworkAccess.cancel() }
     }
 
-    private var connectionList: some View {
-        List {
-            Section {
-                ForEach($settingsStore.connections) { $connection in
-                    connectionRow($connection)
+    private var localNetworkAccessSection: some View {
+        Section {
+            Button(action: handleLocalNetworkAccess) {
+                HStack(spacing: 12) {
+                    Label(localNetworkAccess.buttonTitle,
+                          systemImage: localNetworkAccess.buttonIcon)
+                    Spacer(minLength: 8)
+                    if localNetworkAccess.status == .requesting {
+                        ProgressView()
+                    } else if localNetworkAccess.status == .granted {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    }
                 }
-                .onDelete { offsets in
-                    settingsStore.connections.remove(atOffsets: offsets)
-                }
-            } footer: {
-                Text("Tap a connection to edit it. All enabled connections stream simultaneously.")
             }
+            .disabled(localNetworkAccess.status == .requesting
+                      || localNetworkAccess.status == .granted)
+        } header: {
+            Text("Local Network")
+        } footer: {
+            Text(localNetworkAccess.statusMessage)
+        }
+    }
+
+    private var connectionSection: some View {
+        Section {
+            ForEach($settingsStore.connections) { $connection in
+                connectionRow($connection)
+            }
+            .onDelete { offsets in
+                settingsStore.connections.remove(atOffsets: offsets)
+            }
+        } footer: {
+            Text("Tap a connection to edit it. All enabled connections stream simultaneously.")
         }
     }
 
@@ -91,26 +119,38 @@ struct ConnectionsSettingsView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "antenna.radiowaves.left.and.right")
-                .font(.system(size: 44))
-                .foregroundStyle(.secondary)
-            Text("No Connections")
-                .font(.title3.weight(.semibold))
-            Text("Add a server to stream to, for example:\nrtmp://live.example.com/app/streamKey\nrtsp://192.168.1.20:8554/mystream\nsrt://192.168.1.20:8890/mystream\nwhip://192.168.1.20:8889/mystream")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button {
-                editorConfig = ConnectionConfig()
-            } label: {
-                Label("Add Connection", systemImage: "plus")
+        Section {
+            VStack(spacing: 12) {
+                Image(systemName: "antenna.radiowaves.left.and.right")
+                    .font(.system(size: 44))
+                    .foregroundStyle(.secondary)
+                Text("No Connections")
+                    .font(.title3.weight(.semibold))
+                Text("Add a server to stream to, for example:\nrtmp://live.example.com/app/streamKey\nrtsp://192.168.1.20:8554/mystream\nsrt://192.168.1.20:8890/mystream\nwhip://192.168.1.20:8889/mystream")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button {
+                    editorConfig = ConnectionConfig()
+                } label: {
+                    Label("Add Connection", systemImage: "plus")
+                }
+                .buttonStyle(.borderedProminent)
+                .padding(.top, 4)
             }
-            .buttonStyle(.borderedProminent)
-            .padding(.top, 4)
+            .padding(.vertical, 20)
+            .frame(maxWidth: .infinity)
         }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .listRowBackground(Color.clear)
+    }
+
+    private func handleLocalNetworkAccess() {
+        if localNetworkAccess.status == .denied {
+            guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+            UIApplication.shared.open(url)
+        } else {
+            localNetworkAccess.request()
+        }
     }
 
     private func upsert(_ config: ConnectionConfig) {
@@ -118,6 +158,168 @@ struct ConnectionsSettingsView: View {
             settingsStore.connections[index] = config
         } else {
             settingsStore.connections.append(config)
+        }
+    }
+}
+
+// MARK: - Local network privacy
+
+/// iOS has no direct local-network authorization API. This object publishes and
+/// browses a uniquely named, process-local Bonjour service so the system can ask
+/// for permission without probing or connecting to another LAN device.
+@MainActor
+final class LocalNetworkAccessRequester: ObservableObject {
+    enum Status: Equatable {
+        case idle
+        case requesting
+        case granted
+        case denied
+        case failed(String)
+    }
+
+    @Published private(set) var status: Status = .idle
+
+    private static let serviceType = "_nami-auth._tcp"
+    private let queue = DispatchQueue(label: "me.stageguard.nami.local-network-auth")
+    private var browser: NWBrowser?
+    private var listener: NWListener?
+    private var timeoutWork: DispatchWorkItem?
+
+    var buttonTitle: String {
+        switch status {
+        case .idle: return "Authorize Local Network Access"
+        case .requesting: return "Requesting Access…"
+        case .granted: return "Local Network Access Granted"
+        case .denied: return "Open Local Network Settings"
+        case .failed: return "Try Local Network Access Again"
+        }
+    }
+
+    var buttonIcon: String {
+        switch status {
+        case .granted: return "checkmark.shield.fill"
+        case .denied: return "gearshape.fill"
+        default: return "network"
+        }
+    }
+
+    var statusMessage: String {
+        switch status {
+        case .idle:
+            return "Authorize access before streaming to RTMP, RTSP, SRT, or WHIP servers on your local network."
+        case .requesting:
+            return "Respond to the iOS permission alert to continue."
+        case .granted:
+            return "Nami can reach streaming servers on your local network."
+        case .denied:
+            return "Access is disabled. Open iOS Settings and enable Local Network for Nami."
+        case .failed(let message):
+            return "The authorization check failed: \(message)"
+        }
+    }
+
+    func request() {
+        guard status != .requesting else { return }
+        cancelNetworkWork()
+        status = .requesting
+
+        let serviceName = "Nami-\(UUID().uuidString)"
+        let parameters = NWParameters.tcp
+
+        do {
+            let listener = try NWListener(using: parameters, on: .any)
+            listener.service = NWListener.Service(
+                name: serviceName,
+                type: Self.serviceType)
+            listener.newConnectionHandler = { connection in connection.cancel() }
+            listener.stateUpdateHandler = { [weak self] state in
+                self?.handleListenerState(state)
+            }
+
+            let browser = NWBrowser(
+                for: .bonjour(type: Self.serviceType, domain: nil),
+                using: parameters)
+            browser.stateUpdateHandler = { [weak self] state in
+                self?.handleBrowserState(state)
+            }
+            browser.browseResultsChangedHandler = { [weak self] results, _ in
+                guard results.contains(where: {
+                    guard case .service(let name, _, _, _) = $0.endpoint else { return false }
+                    return name == serviceName
+                }) else { return }
+                self?.finish(with: .granted)
+            }
+
+            self.listener = listener
+            self.browser = browser
+            listener.start(queue: queue)
+            browser.start(queue: queue)
+            scheduleTimeout()
+        } catch {
+            status = .failed(error.localizedDescription)
+            cancelNetworkWork()
+        }
+    }
+
+    func cancel() {
+        guard status == .requesting else { return }
+        status = .idle
+        cancelNetworkWork()
+    }
+
+    private nonisolated func handleListenerState(_ state: NWListener.State) {
+        switch state {
+        case .waiting(let error), .failed(let error):
+            finish(with: Self.isPolicyDenied(error) ? .denied : .failed(error.localizedDescription))
+        case .setup, .ready, .cancelled:
+            break
+        @unknown default:
+            break
+        }
+    }
+
+    private nonisolated func handleBrowserState(_ state: NWBrowser.State) {
+        switch state {
+        case .waiting(let error), .failed(let error):
+            finish(with: Self.isPolicyDenied(error) ? .denied : .failed(error.localizedDescription))
+        case .setup, .ready, .cancelled:
+            break
+        @unknown default:
+            break
+        }
+    }
+
+    private nonisolated func finish(with newStatus: Status) {
+        Task { @MainActor [weak self] in
+            guard let self, self.status == .requesting else { return }
+            self.status = newStatus
+            self.cancelNetworkWork()
+        }
+    }
+
+    private func scheduleTimeout() {
+        let work = DispatchWorkItem { [weak self] in
+            self?.finish(with: .failed("Timed out while waiting for iOS."))
+        }
+        timeoutWork = work
+        queue.asyncAfter(deadline: .now() + 30, execute: work)
+    }
+
+    private func cancelNetworkWork() {
+        timeoutWork?.cancel()
+        timeoutWork = nil
+        browser?.cancel()
+        browser = nil
+        listener?.cancel()
+        listener = nil
+    }
+
+    private nonisolated static func isPolicyDenied(_ error: NWError) -> Bool {
+        switch error {
+        case .dns(let code): return code == -65_570
+        case .posix(let code): return code == .EACCES
+        case .tls, .wifiAware: return false
+        @unknown default: return false
         }
     }
 }

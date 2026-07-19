@@ -45,14 +45,18 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.bottom, 12)
+
+            if showOptions {
+                AdaptiveOptionsOverlay(
+                    isPresented: $showOptions,
+                    initialTab: optionsTab)
+                    .id(optionsTab)
+                    .zIndex(10)
+                    .transition(.opacity)
+            }
         }
         .background(Color.black)
-        .sheet(isPresented: $showOptions) {
-            // .id forces fresh view identity so @State re-seeds from initialTab
-            // (the content view is first built before any deep link fires).
-            OptionsPopupView(initialTab: optionsTab)
-                .id(optionsTab)
-        }
+        .animation(.easeInOut(duration: 0.2), value: showOptions)
         .fullScreenCover(isPresented: $showSettings) {
             SettingsView(initialDestination: settingsDestination)
                 .id(settingsDestination)

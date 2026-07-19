@@ -197,6 +197,7 @@ final class CameraCaptureService: NSObject, CaptureService, CameraControlling {
         applyFormat(to: device, target: settings.camera.resolution.size)
         applyOutputPixelFormat(videoOutput, device: device)
         configureVideoConnection(videoOutput.connection(with: .video),
+                                 cameraPosition: device.position,
                                  stabilization: currentStabilization())
     }
 
@@ -245,7 +246,9 @@ final class CameraCaptureService: NSObject, CaptureService, CameraControlling {
             let size = settings.camera.resolution.size
             applyFormat(to: device, target: (width: min(1280, size.width), height: min(720, size.height)))
             applyOutputPixelFormat(output, device: device, forceSDR: true)
-            configureVideoConnection(output.connection(with: .video), stabilization: .off)
+            configureVideoConnection(output.connection(with: .video),
+                                     cameraPosition: device.position,
+                                     stabilization: .off)
         } catch {
             NSLog("[Capture] Secondary camera setup failed: %@", "\(error)")
         }
@@ -362,11 +365,24 @@ final class CameraCaptureService: NSObject, CaptureService, CameraControlling {
     }
 
     private func configureVideoConnection(_ connection: AVCaptureConnection?,
+                                          cameraPosition: AVCaptureDevice.Position,
                                           stabilization: StabilizationSetting) {
         guard let connection else { return }
-        let angle: CGFloat = settings.camera.orientation == .portrait ? 90 : 0
+        // Portrait capture is a quarter-turn from the sensors' native landscape
+        // orientation. Front and rear sensors require opposite directions; in
+        // landscape neither buffer should be rotated, which also preserves the
+        // configured output dimensions.
+        let angle: CGFloat
+        if settings.camera.orientation == .portrait {
+            angle = cameraPosition == .front ? 270 : 90
+        } else {
+            angle = 0
+        }
         if connection.isVideoRotationAngleSupported(angle) {
             connection.videoRotationAngle = angle
+        } else {
+            NSLog("[Capture] Unsupported %@ camera rotation angle: %.0f",
+                  cameraPosition == .front ? "front" : "back", angle)
         }
         if connection.isVideoMirroringSupported {
             connection.automaticallyAdjustsVideoMirroring = false

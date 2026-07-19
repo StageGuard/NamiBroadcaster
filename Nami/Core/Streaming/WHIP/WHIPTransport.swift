@@ -12,9 +12,8 @@ import WebRTC
 /// mute toggle is mirrored onto the audio track via `setAudioEnabled`.
 ///
 /// Transport security note: `whip://` maps to plain HTTP, which is fine for
-/// loopback/simulator targets (ATS exempts localhost). Publishing to a LAN
-/// host over HTTP from a real device needs an ATS exception in Info.plist —
-/// prefer `whips://` (HTTPS) when the server has TLS.
+/// loopback and LAN targets because Info.plist enables the narrow local-network
+/// ATS exception. Prefer `whips://` (HTTPS) when the server has TLS.
 final class WHIPTransport: NSObject, StreamTransport {
 
     // MARK: - StreamTransport surface

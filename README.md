@@ -1,6 +1,6 @@
 # Nami
 
-**Nami** (波, "wave") — an iOS live-streaming app, written from scratch in Swift/SwiftUI
+**Nami** is an iOS live-streaming app, written from scratch in Swift/SwiftUI
 with **zero external dependencies** — the RTMP stack, RTSP/RTP stack, and the
 encoding pipeline are all implemented in this repo.
 

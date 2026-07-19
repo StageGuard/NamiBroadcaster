@@ -137,6 +137,11 @@ final class SyntheticCaptureSource: NSObject, CaptureService, CameraControlling 
         }
     }
 
+    func focus(at previewPoint: CGPoint) {
+        // The simulator source has no physical lens. Keep this as a supported
+        // no-op so the tap gesture and focus reticle remain testable there.
+    }
+
     func setTorch(_ on: Bool) {
         updateState { $0.isTorchOn = on }
     }

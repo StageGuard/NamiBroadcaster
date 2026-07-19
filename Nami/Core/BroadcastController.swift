@@ -315,6 +315,7 @@ final class BroadcastController: NSObject, ObservableObject, @unchecked Sendable
     var cameraControls: CameraControlling? { captureService?.cameraControls }
 
     @MainActor func switchCamera() { cameraControls?.switchCamera() }
+    @MainActor func focus(at previewPoint: CGPoint) { cameraControls?.focus(at: previewPoint) }
     @MainActor func setTorch(_ on: Bool) { cameraControls?.setTorch(on) }
     @MainActor func setExposureBias(_ ev: Float) { cameraControls?.setExposureBias(ev) }
     @MainActor func selectLens(_ lens: CameraLens) { cameraControls?.selectLens(lens) }

@@ -43,6 +43,9 @@ protocol CameraControlling: AnyObject {
     var onStateChange: ((CameraRuntimeState) -> Void)? { get set }
 
     func switchCamera()
+    /// Focuses the visible camera at a normalized point in the final preview
+    /// image (top-left origin, each axis in 0...1).
+    func focus(at previewPoint: CGPoint)
     func setTorch(_ on: Bool)
     func setExposureBias(_ ev: Float)
     func selectLens(_ lens: CameraLens)

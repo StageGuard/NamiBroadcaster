@@ -443,6 +443,20 @@ final class CameraCaptureService: NSObject, CaptureService, CameraControlling {
         }
     }
 
+    func focus(at previewPoint: CGPoint) {
+        guard previewPoint.x.isFinite, previewPoint.y.isFinite else { return }
+        let point = Self.clampedUnitPoint(previewPoint)
+
+        sessionQueue.async { [weak self] in
+            guard let self, let target = self.focusTarget(for: point) else { return }
+            let rotationAngle = target.connection?.videoRotationAngle ?? 0
+            let devicePoint = Self.captureDevicePoint(
+                fromOrientedPoint: target.localPoint,
+                rotationAngle: rotationAngle)
+            Self.applyAutoFocusAndExposure(to: target.device, at: devicePoint)
+        }
+    }
+
     func setTorch(_ on: Bool) {
         sessionQueue.async { [weak self] in
             guard let self, let device = self.primaryInput?.device,
@@ -559,6 +573,101 @@ final class CameraCaptureService: NSObject, CaptureService, CameraControlling {
                 connection.preferredVideoStabilizationMode = Self.avStabilization(mode)
             }
             self.updateState { $0.stabilization = mode }
+        }
+    }
+
+    // MARK: - Tap to focus (sessionQueue)
+
+    private struct FocusTarget {
+        let device: AVCaptureDevice
+        let connection: AVCaptureConnection?
+        /// Normalized point in this camera's already-oriented output image.
+        let localPoint: CGPoint
+    }
+
+    /// Resolves a point in the composited preview to the camera actually shown
+    /// there. The secondary overlay wins over the primary image below it.
+    private func focusTarget(for previewPoint: CGPoint) -> FocusTarget? {
+        let layout = activeLayout
+        if multiCamEnabled,
+           let input = secondaryInput,
+           let localPoint = Self.localPoint(previewPoint, inside: layout.secondaryRect.cgRect) {
+            return FocusTarget(
+                device: input.device,
+                connection: secondaryConnection,
+                localPoint: localPoint)
+        }
+
+        guard let input = primaryInput else { return nil }
+        let primaryRect = multiCamEnabled ? layout.primaryRect.cgRect : CGRect(x: 0, y: 0, width: 1, height: 1)
+        guard let localPoint = Self.localPoint(previewPoint, inside: primaryRect) else { return nil }
+        return FocusTarget(
+            device: input.device,
+            connection: primaryConnection ?? videoOutput.connection(with: .video),
+            localPoint: localPoint)
+    }
+
+    private static func localPoint(_ point: CGPoint, inside rect: CGRect) -> CGPoint? {
+        guard rect.width > 0, rect.height > 0,
+              point.x >= rect.minX, point.x <= rect.maxX,
+              point.y >= rect.minY, point.y <= rect.maxY else { return nil }
+        return clampedUnitPoint(CGPoint(
+            x: (point.x - rect.minX) / rect.width,
+            y: (point.y - rect.minY) / rect.height))
+    }
+
+    /// AVCaptureDevice points always use the unrotated landscape-right image.
+    /// Invert the output connection's clockwise rotation to get back there.
+    private static func captureDevicePoint(
+        fromOrientedPoint point: CGPoint,
+        rotationAngle: CGFloat
+    ) -> CGPoint {
+        let normalizedAngle = (Int(rotationAngle.rounded()) % 360 + 360) % 360
+        let converted: CGPoint
+        switch normalizedAngle {
+        case 90:
+            converted = CGPoint(x: point.y, y: 1 - point.x)
+        case 180:
+            converted = CGPoint(x: 1 - point.x, y: 1 - point.y)
+        case 270:
+            converted = CGPoint(x: 1 - point.y, y: point.x)
+        default:
+            converted = point
+        }
+        return clampedUnitPoint(converted)
+    }
+
+    private static func clampedUnitPoint(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: max(0, min(1, point.x)),
+                y: max(0, min(1, point.y)))
+    }
+
+    private static func applyAutoFocusAndExposure(to device: AVCaptureDevice, at point: CGPoint) {
+        guard device.isFocusPointOfInterestSupported
+                || device.isExposurePointOfInterestSupported else { return }
+        do {
+            try device.lockForConfiguration()
+            defer { device.unlockForConfiguration() }
+
+            if device.isFocusPointOfInterestSupported {
+                device.focusPointOfInterest = point
+                if device.isFocusModeSupported(.autoFocus) {
+                    device.focusMode = .autoFocus
+                } else if device.isFocusModeSupported(.continuousAutoFocus) {
+                    device.focusMode = .continuousAutoFocus
+                }
+            }
+
+            if device.isExposurePointOfInterestSupported {
+                device.exposurePointOfInterest = point
+                if device.isExposureModeSupported(.autoExpose) {
+                    device.exposureMode = .autoExpose
+                } else if device.isExposureModeSupported(.continuousAutoExposure) {
+                    device.exposureMode = .continuousAutoExposure
+                }
+            }
+        } catch {
+            NSLog("[Capture] tap-to-focus failed: %@", "\(error)")
         }
     }
 

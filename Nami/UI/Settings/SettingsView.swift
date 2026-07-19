@@ -52,6 +52,21 @@ struct SettingsView: View {
                         caption: audioSummary)
                 }
 
+                Section("Open Source & Support") {
+                    externalLink(
+                        title: "Privacy Policy",
+                        icon: "hand.raised.fill",
+                        destination: "https://github.com/StageGuard/NamiBroadcaster/blob/main/PRIVACY.md")
+                    externalLink(
+                        title: "Support",
+                        icon: "questionmark.circle.fill",
+                        destination: "https://github.com/StageGuard/NamiBroadcaster/blob/main/SUPPORT.md")
+                    externalLink(
+                        title: "Source Code",
+                        icon: "chevron.left.forwardslash.chevron.right",
+                        destination: "https://github.com/StageGuard/NamiBroadcaster")
+                }
+
                 Section {
                     EmptyView()
                 } footer: {
@@ -116,6 +131,15 @@ struct SettingsView: View {
                 }
             }
             .padding(.vertical, 2)
+        }
+    }
+
+    @ViewBuilder
+    private func externalLink(title: String, icon: String, destination: String) -> some View {
+        if let url = URL(string: destination) {
+            Link(destination: url) {
+                Label(title, systemImage: icon)
+            }
         }
     }
 

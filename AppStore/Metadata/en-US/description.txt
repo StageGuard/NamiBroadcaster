@@ -1,0 +1,23 @@
+Nami turns your iPhone or iPad into a flexible live production camera.
+
+Publish directly to infrastructure you control using RTMP or RTMPS, RTSP or RTSPS, SRT, or WebRTC WHIP. Configure one or more destinations and broadcast to every enabled connection at the same time.
+
+PROFESSIONAL VIDEO
+• Hardware-accelerated H.264 and HEVC encoding
+• Resolutions from 480p to 4K and frame rates from 24 to 60 fps, subject to device support
+• Configurable bitrate, keyframe interval, rate control, HDR, and adaptive bitrate
+• Portrait and landscape streaming
+• Multi-camera picture-in-picture and custom layouts on supported devices
+
+CAMERA AND AUDIO CONTROLS
+• Select lenses, zoom, exposure compensation, white balance, torch, and stabilization
+• Choose microphones and configure mono or stereo audio, bitrate, sample rate, and input gain
+• Optional grid, horizon level, audio meter, and fill-or-fit preview
+
+MONITOR EVERY DESTINATION
+• Connection state and reconnect count
+• Bytes sent, measured bandwidth, and queue depth
+• Dropped frames, frame rate, bitrate, and session duration
+• Automatic reconnect and adaptive bitrate controls
+
+Nami requires no account and operates no streaming service. Media is sent from your device directly to the destinations you configure. A compatible streaming endpoint is required to publish a live stream.

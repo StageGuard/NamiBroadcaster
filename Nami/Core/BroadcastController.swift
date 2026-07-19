@@ -7,7 +7,11 @@ import QuartzCore
 /// The pipeline spine: capture → (preview, encoders) → transports.
 /// UI-facing methods are main-thread; media flows on capture/encoder queues
 /// and is fanned out to transports without blocking.
-final class BroadcastController: NSObject, ObservableObject {
+///
+/// `Sendable` is implemented manually because this reference is intentionally
+/// shared by Dispatch queues. Mutable UI state stays on the main actor; mutable
+/// pipeline state stays on `pipelineQueue`.
+final class BroadcastController: NSObject, ObservableObject, @unchecked Sendable {
 
     // MARK: - Published UI state (main thread only)
 
@@ -67,6 +71,7 @@ final class BroadcastController: NSObject, ObservableObject {
         self.settingsStore = settings
         super.init()
         self.activeSettings = settings.settings
+        self.activeSettingsMainCopy = settings.settings
         self.settingsCancellable = settings.$settings
             .removeDuplicates()
             .sink { [weak self] newValue in self?.settingsDidChange(newValue) }
@@ -411,25 +416,27 @@ final class BroadcastController: NSObject, ObservableObject {
     // MARK: - Frame fan-out (encoder callback queues)
 
     private func fanOutVideo(_ frame: EncodedVideoFrame) {
-        let rebased = frame.ptsSeconds - epochSeconds
-        guard rebased >= 0 else { return }
-        var f = frame
-        f.ptsSeconds = rebased
-        f.dtsSeconds = frame.dtsSeconds - epochSeconds
-        pipelineQueue.async { [self] in
+        pipelineQueue.async { [weak self] in
+            guard let self else { return }
+            let rebased = frame.ptsSeconds - epochSeconds
+            guard rebased >= 0 else { return }
+            var f = frame
+            f.ptsSeconds = rebased
+            f.dtsSeconds = frame.dtsSeconds - epochSeconds
             encodedFrameCount += 1
             for transport in transports.values { transport.sendVideo(f) }
         }
     }
 
     private func fanOutAudio(_ frame: EncodedAudioFrame) {
-        let rebased = frame.ptsSeconds - epochSeconds
-        guard rebased >= 0 else { return }
-        var f = frame
-        f.ptsSeconds = rebased
-        pipelineQueue.async { [self] in
+        pipelineQueue.async { [weak self] in
+            guard let self else { return }
+            let rebased = frame.ptsSeconds - epochSeconds
+            guard rebased >= 0 else { return }
             // Never send audio to transports that declared a video-only stream.
             guard mediaInfo?.audioConfig != nil else { return }
+            var f = frame
+            f.ptsSeconds = rebased
             for transport in transports.values { transport.sendAudio(f) }
         }
     }

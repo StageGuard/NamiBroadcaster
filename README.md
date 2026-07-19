@@ -134,3 +134,8 @@ Key contracts live in `Core/Pipeline/MediaTypes.swift`,
 ## License
 
 Released under the [MIT License](LICENSE).
+
+## Privacy and support
+
+- [Privacy Policy](PRIVACY.md)
+- [Support](SUPPORT.md)

@@ -1,0 +1,1 @@
+live stream,broadcast,RTMP,RTSP,SRT,WHIP,HEVC,H.264,camera,encoder

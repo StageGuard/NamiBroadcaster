@@ -1,0 +1,7 @@
+No account or sign-in is required.
+
+The complete interface can be reviewed without a streaming destination. To test publishing, open Settings > Connections and add a reviewer-controlled RTMP(S), RTSP(S), SRT, or WHIP(S) endpoint, then return to the main screen and tap GO LIVE.
+
+Camera and microphone permissions are required for live capture. On a physical device, Nami captures the device camera and microphone. The simulator-only debug build substitutes an animated test pattern when no camera is available; this behavior is not part of the submitted Release build.
+
+Nami does not use a developer-operated backend. Media is sent only to destinations configured by the user. Connection URLs, credentials, and stream keys are stored locally in the iOS Keychain.

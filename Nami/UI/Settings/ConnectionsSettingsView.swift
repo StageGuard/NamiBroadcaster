@@ -32,6 +32,16 @@ struct ConnectionsSettingsView: View {
                 upsert(saved)
             }
         }
+        .alert(
+            "Couldn't Save Connections",
+            isPresented: Binding(
+                get: { settingsStore.connectionStorageError != nil },
+                set: { if !$0 { settingsStore.clearConnectionStorageError() } })
+        ) {
+            Button("OK") { settingsStore.clearConnectionStorageError() }
+        } message: {
+            Text(settingsStore.connectionStorageError ?? "Unknown Keychain error")
+        }
     }
 
     private var connectionList: some View {
@@ -156,13 +166,13 @@ struct ConnectionEditorView: View {
                     TextField("Username", text: $draft.username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    TextField("Password", text: $draft.password)
+                    SecureField("Password", text: $draft.password)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 } header: {
                     Text("Authentication (optional)")
                 } footer: {
-                    Text("Username/password are sent as Basic auth for RTSP and WHIP. SRT uses ?passphrase= in the URL instead.")
+                    Text("Credentials are stored in this device's Keychain. Username/password use Basic auth for RTSP and WHIP; prefer RTSPS or WHIPS outside trusted networks. SRT uses ?passphrase= in the URL instead.")
                 }
             }
             .navigationTitle("Connection")

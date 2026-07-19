@@ -1,8 +1,11 @@
 # Nami
 
-**Nami** is an iOS live-streaming app, written from scratch in Swift/SwiftUI
-with **zero external dependencies** — the RTMP stack, RTSP/RTP stack, and the
-encoding pipeline are all implemented in this repo.
+**Nami** is an iOS live-streaming app written in Swift/SwiftUI.
+The RTMP stack, RTSP/RTP stack, MPEG-TS muxer, and the encoding pipeline are all
+implemented from scratch in this repo. Two protocols bring in native libraries:
+SRT uses the libsrt xcframework (vendored SPM binary package, checksum-pinned),
+and WebRTC-WHIP uses Google's libwebrtc via the
+[stasel/WebRTC](https://github.com/stasel/WebRTC) Swift package.
 
 ## Features
 
@@ -11,6 +14,13 @@ encoding pipeline are all implemented in this repo.
   I/O, enhanced-RTMP HEVC) and **RTSP / RTSPS** (ANNOUNCE → SETUP → RECORD, RTP over
   interleaved TCP per RFC 6184/7798/3640, periodic RTCP sender reports, Basic +
   Digest auth).
+- **SRT** — MPEG-TS over SRT (libsrt), MediaMTX `streamid` publish convention
+  (`srt://host:8890/path` or `?streamid=publish:path`), with `?passphrase=` and
+  `?latency=` query support.
+- **WebRTC-WHIP** (`whip://` / `whips://`) — HTTP POST/DELETE signaling. WebRTC
+  encodes internally, so custom encoder settings and adaptive bitrate apply to the
+  other protocols only; audio uses WebRTC's own microphone capture — the in-app
+  gain slider does not affect WHIP audio, mute does.
 - H.264 or HEVC video (VideoToolbox), AAC-LC audio (AVAudioConverter).
 - Multiple simultaneous connections — every enabled connection streams at once.
 - Adaptive bitrate: Off / Logarithmic Descend / Ladder Ascend / Hybrid.
@@ -31,7 +41,8 @@ encoding pipeline are all implemented in this repo.
     dropped frames, reconnects; overall fps/bitrate/duration.
 
 **Settings**
-- **Connections** — manage RTMP(S)/RTSP(S) publish URLs with optional credentials.
+- **Connections** — manage RTMP(S)/RTSP(S)/SRT/WHIP(S) publish URLs with optional
+  credentials.
 - **Camera** — initial camera, per-side lens, resolution (480p–4K), frame rate
   (24–60), stream orientation, initial zoom, stabilization, multi-cam mode
   (off / picture-in-picture / custom layout with an interactive drag-resize canvas).
@@ -57,10 +68,11 @@ the Mac microphone via AVAudioEngine when available (440 Hz tone fallback).
 
 ## Testing against MediaMTX
 
-With MediaMTX running locally (RTSP :8554, RTMP :1935):
+With MediaMTX running locally (RTSP :8554, RTMP :1935, SRT :8890, WHIP :8889):
 
-1. Settings → Connections → add `rtsp://127.0.0.1:8554/mystream` or
-   `rtmp://127.0.0.1:1935/mystream` (on a real device, replace `127.0.0.1` with
+1. Settings → Connections → add `rtsp://127.0.0.1:8554/mystream`,
+   `rtmp://127.0.0.1:1935/mystream`, `srt://127.0.0.1:8890/mystream`, or
+   `whip://127.0.0.1:8889/mystream` (on a real device, replace `127.0.0.1` with
    your Mac's LAN IP).
 2. Tap **GO LIVE**.
 3. Verify: `ffprobe rtsp://127.0.0.1:8554/mystream` or play in VLC/ffplay.
@@ -90,7 +102,9 @@ BroadcastController ── PreviewFeed ─► AVSampleBufferDisplayLayer (UI)
         │ gain/mute/VU → AAC encoder;  frames → VideoToolbox encoder
         ▼ EncodedVideoFrame / EncodedAudioFrame (host-clock pts, rebased to epoch)
    StreamTransport fan-out ──► RTMPTransport (FLV/AMF0/chunks over NWConnection)
-        │                 └──► RTSPTransport (SDP/RTSP + RTP packetizers)
+        │                 ├──► RTSPTransport (SDP/RTSP + RTP packetizers)
+        │                 ├──► SRTTransport  (MPEG-TS mux over libsrt)
+        │                 └──► WHIPTransport (raw frames → libwebrtc)
         └── stats loop: per-connection stats, ABR, reconnect
 ```
 
@@ -99,8 +113,17 @@ Key contracts live in `Core/Pipeline/MediaTypes.swift`,
 
 ## Known limitations
 
-- **SRT / RIST / WebRTC-WHIP are not implemented** (they require libsrt/libwebrtc;
-  the connection editor accepts only rtmp/rtmps/rtsp/rtsps URLs).
+- **RIST is not implemented** — there is no maintained iOS librist package; it
+  would require custom cross-compilation.
+- WHIP over plain `http://` works for loopback (simulator); on-device use against
+  a LAN server needs an ATS exception in the Info.plist, or use `whips://`.
+- WHIP video is encoded by WebRTC itself: the bitrate is capped at the configured
+  video bitrate, but codec, keyframe-interval, and adaptive-bitrate settings do
+  not apply.
+- WHIP audio uses WebRTC's internal microphone capture (Opus). On a headless
+  simulator there is no audio input device, so WHIP publishes video-only there;
+  on real devices audio flows normally. The in-app gain slider does not affect
+  WHIP audio (mute does).
 - HDR capture is best-effort: it prefers 10-bit `x420` formats + HEVC Main10 and
   falls back silently when unsupported.
 - Multi-cam capture requires a multi-cam capable device; on the simulator only the

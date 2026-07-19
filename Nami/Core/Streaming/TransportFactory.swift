@@ -8,6 +8,10 @@ enum TransportFactory {
             return RTMPTransport(config: config, mediaInfo: mediaInfo)
         case .rtsp, .rtsps:
             return RTSPTransport(config: config, mediaInfo: mediaInfo)
+        case .srt:
+            return SRTTransport(config: config, mediaInfo: mediaInfo)
+        case .whip, .whips:
+            return WHIPTransport(config: config, mediaInfo: mediaInfo)
         case nil:
             return nil
         }

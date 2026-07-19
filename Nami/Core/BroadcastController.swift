@@ -297,7 +297,11 @@ final class BroadcastController: NSObject, ObservableObject {
     func toggleAudio() {
         isAudioEnabled.toggle()
         let enabled = isAudioEnabled
-        pipelineQueue.async { self.audioEnabledFlag = enabled }
+        pipelineQueue.async {
+            self.audioEnabledFlag = enabled
+            // Raw-media transports (WebRTC) mute via their own track.
+            self.transports.values.forEach { $0.setAudioEnabled(enabled) }
+        }
         if !enabled { audioLevel = 0 }
     }
 
@@ -374,6 +378,7 @@ final class BroadcastController: NSObject, ObservableObject {
         }
         transports[config.id]?.stop()
         transports[config.id] = transport
+        transport.setAudioEnabled(audioEnabledFlag)
         transport.start()
     }
 
@@ -505,6 +510,9 @@ extension BroadcastController: CaptureServiceDelegate {
         pipelineQueue.async { [weak self] in
             guard let self, self.streamingFlag else { return }
             self.videoEncoder?.encode(sampleBuffer)
+            for transport in self.transports.values where transport.wantsRawMedia {
+                transport.sendRawVideo(sampleBuffer)
+            }
         }
     }
 

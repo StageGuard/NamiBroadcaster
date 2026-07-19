@@ -71,7 +71,7 @@ struct TransportStats {
     var connectedAt: Date?
 }
 
-/// A single outgoing stream connection (RTMP, RTSP, ...).
+/// A single outgoing stream connection (RTMP, RTSP, SRT, WHIP, ...).
 ///
 /// Implementations own a private serial queue; all methods are safe to call
 /// from any thread and must never block the caller. Frames sent while not in
@@ -88,6 +88,24 @@ protocol StreamTransport: AnyObject {
     func sendVideo(_ frame: EncodedVideoFrame)
     func sendAudio(_ frame: EncodedAudioFrame)
     func snapshotStats() -> TransportStats
+
+    // Raw-media transports (WebRTC owns its encoder and, on iOS, its own mic
+    // capture). Encoded-frame transports keep the defaults below.
+
+    /// When true the controller also delivers raw capture frames via
+    /// sendRawVideo; encoded frames may be ignored by the transport.
+    var wantsRawMedia: Bool { get }
+    /// Raw (unencoded) video sample buffer, capture-queue cadence.
+    func sendRawVideo(_ sampleBuffer: CMSampleBuffer)
+    /// Mirrors the app's audio mute toggle for transports whose audio path
+    /// bypasses the shared pipeline (e.g. WebRTC's internal mic capture).
+    func setAudioEnabled(_ enabled: Bool)
+}
+
+extension StreamTransport {
+    var wantsRawMedia: Bool { false }
+    func sendRawVideo(_ sampleBuffer: CMSampleBuffer) {}
+    func setAudioEnabled(_ enabled: Bool) {}
 }
 
 // MARK: - UI-facing status

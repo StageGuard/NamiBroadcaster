@@ -32,6 +32,8 @@ Nami/
   Core/Streaming/TransportFactory.swift  URL scheme → transport           [core]
   Core/Streaming/RTMP/…             RTMP+AMF0+FLV over NWConnection       [agent 2]
   Core/Streaming/RTSP/…             RTSP ANNOUNCE/RECORD + RTP/TCP        [agent 3]
+  Core/Streaming/SRT/…              MPEG-TS muxer + libsrt caller         [phase 2]
+  Core/Streaming/WHIP/…             WebRTC-WHIP via libwebrtc (raw media) [phase 2]
   Core/BroadcastController.swift    the spine: capture→encode→transports, [core]
                                     stats, ABR, VU meter, reconnect
   UI/Main/…                         preview, overlays, main buttons       [agent 5]

@@ -87,7 +87,7 @@ struct ConnectionsSettingsView: View {
                 .foregroundStyle(.secondary)
             Text("No Connections")
                 .font(.title3.weight(.semibold))
-            Text("Add a server to stream to, for example:\nrtmp://live.example.com/app/streamKey\nrtsp://192.168.1.20:8554/mystream")
+            Text("Add a server to stream to, for example:\nrtmp://live.example.com/app/streamKey\nrtsp://192.168.1.20:8554/mystream\nsrt://192.168.1.20:8890/mystream\nwhip://192.168.1.20:8889/mystream")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -144,20 +144,25 @@ struct ConnectionEditorView: View {
                             Text(validSummary)
                                 .foregroundStyle(.green)
                         } else {
-                            Text("Enter a valid rtmp(s):// or rtsp(s):// URL")
+                            Text("Enter a valid rtmp(s)://, rtsp(s)://, srt:// or whip(s):// URL")
                                 .foregroundStyle(.red)
                         }
                         Text("rtmp://host[:1935]/app/streamKey · rtsp://host[:8554]/path")
+                        Text("srt://host:8890/path (or ?streamid=publish:path) · whip://host:8889/path")
                     }
                 }
 
-                Section("Authentication (optional)") {
+                Section {
                     TextField("Username", text: $draft.username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     TextField("Password", text: $draft.password)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                } header: {
+                    Text("Authentication (optional)")
+                } footer: {
+                    Text("Username/password are sent as Basic auth for RTSP and WHIP. SRT uses ?passphrase= in the URL instead.")
                 }
             }
             .navigationTitle("Connection")

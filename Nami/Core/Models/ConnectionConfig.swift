@@ -1,7 +1,7 @@
 import Foundation
 
 enum StreamProtocolKind: String, Codable, CaseIterable, Identifiable {
-    case rtmp, rtmps, rtsp, rtsps
+    case rtmp, rtmps, rtsp, rtsps, srt, whip, whips
     var id: String { rawValue }
     var label: String { rawValue.uppercased() }
 
@@ -15,10 +15,13 @@ enum StreamProtocolKind: String, Codable, CaseIterable, Identifiable {
         case .rtmps: return 443
         case .rtsp: return 554
         case .rtsps: return 322
+        case .srt: return 8890      // MediaMTX default SRT listener
+        case .whip: return 80       // whip:// maps to http://
+        case .whips: return 443     // whips:// maps to https://
         }
     }
 
-    var usesTLS: Bool { self == .rtmps || self == .rtsps }
+    var usesTLS: Bool { self == .rtmps || self == .rtsps || self == .whips }
 }
 
 struct ConnectionConfig: Codable, Equatable, Identifiable, Hashable {
